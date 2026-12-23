@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IntentDiff — AI 代码故事线速审</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand">
+        <span class="brand-mark">ID</span>
+        <span>IntentDiff</span>
+      </div>
+      <span class="divider-v"></span>
+      <div class="repo-meta" id="repo-meta">
+        <span class="meta-loading">正在加载审查数据...</span>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <span class="engine-badge" id="engine-badge"></span>
+      <div class="progress-pill" id="progress-pill"></div>
+      <button class="btn btn-secondary" id="open-settings-btn">⚙️ 数据源 / LLM</button>
+      <button class="btn btn-primary" id="open-prompt-btn">导出返工 Prompt</button>
+    </div>
+  </header>
+
+  <main class="shell" id="main-shell">
+    <!-- Rendered dynamically by app.js -->
+  </main>
+
+  <!-- Settings & Re-analyze Slide-over Drawer -->
+  <div class="drawer-backdrop" id="settings-drawer">
+    <div class="drawer-panel">
+      <div class="drawer-head">
+        <div>
+          <strong>数据源、原始意图与 LLM 设置</strong>
+          <div style="font-size:12px; color:var(--text-muted); margin-top:2px;">API Key 仅保存在当前本地进程内存，不会写入磁盘</div>
+        </div>
+        <button class="btn btn-secondary" id="close-settings-btn" style="padding:4px 10px;">关闭</button>
+      </div>
+      <div class="drawer-body">
+        <div class="form-group">
+          <label class="form-label">审查数据源</label>
+          <div class="seg-control" id="mode-seg">
+            <button type="button" class="seg-btn" data-mode="git">本地 Git 仓库</button>
+            <button type="button" class="seg-btn" data-mode="demo">内置演示 PR #142</button>
+          </div>
+        </div>
+
+        <div id="git-fields">
+          <div class="form-group">
+            <label class="form-label" for="input-repo-path">本地仓库路径</label>
+            <input class="form-input" id="input-repo-path" type="text" placeholder="例如 C:\projects\my-app" />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="select-range">Diff 范围</label>
+            <select class="form-input" id="select-range">
+              <option value="working">未提交改动 (Working Tree + Staged)</option>
+              <option value="staged">暂存区改动 (git diff --cached)</option>
+              <option value="HEAD~1..HEAD">最近一次提交 (HEAD~1..HEAD)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="input-intent">你的原始意图 / Prompt（用于检测意图偏差）</label>
+          <textarea class="form-textarea" id="input-intent" rows="4" placeholder="贴入你给 AI 的原始需求或关键约束（例如：必须使用 Redis 锁、不要改动旧单测断言）..."></textarea>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="input-ai-summary">AI 自述总结（可选，用于对照“嘴上说的 vs 实际代码”）</label>
+          <textarea class="form-textarea" id="input-ai-summary" rows="2" placeholder="可选：贴入 AI 写完代码后发给你的总结..."></textarea>
+        </div>
+
+        <hr class="form-divider" />
+
+        <div class="form-group">
+          <label class="form-label" for="select-provider">故事编排引擎（BYOK，可选）</label>
+          <select class="form-input" id="select-provider">
+            <option value="none">离线确定性静态引擎（无需 API Key，秒级响应）</option>
+            <option value="openai">OpenAI / DeepSeek / Ollama 兼容协议</option>
+            <option value="gemini">Google Gemini API</option>
+            <option value="anthropic">Anthropic Claude API</option>
+          </select>
+        </div>
+
+        <div id="llm-fields" style="display:none;">
+          <div class="form-group">
+            <label class="form-label" for="input-base-url">Base URL（DeepSeek 可填 https://api.deepseek.com/v1）</label>
+            <input class="form-input" id="input-base-url" type="text" placeholder="https://api.openai.com/v1" />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="input-model">模型名称</label>
+            <input class="form-input" id="input-model" type="text" placeholder="gpt-4o-mini / deepseek-chat / gemini-2.5-flash" />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="input-api-key">API Key</label>
+            <input class="form-input" id="input-api-key" type="password" placeholder="留空则沿用已配置的环境变量或上次输入的 Key" />
+          </div>
+        </div>
+      </div>
+      <div class="drawer-foot">
+        <button class="btn btn-primary" id="run-reanalyze-btn" style="width:100%; padding:9px 14px;">
+          重新分析并生成故事线卡片
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Prompt Export Modal -->
+  <div class="modal-backdrop" id="prompt-modal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <span>给 AI 的结构化返工 Prompt</span>
+        <button class="btn btn-secondary" id="close-prompt-btn" style="padding:4px 10px;">关闭</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size:12.5px; color:var(--text-secondary); margin-bottom:10px;">
+          已自动汇总你标记为「偏差打回」的章节、文件路径、精确行号与修改要求，可直接粘贴给你的 Coding Agent：
+        </p>
+        <div class="prompt-output" id="modal-prompt-text"></div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-primary" id="copy-modal-prompt-btn">一键复制 Prompt</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

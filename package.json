@@ -1,0 +1,34 @@
+{
+  "name": "intentdiff",
+  "version": "0.1.0",
+  "description": "Visual AI-generated code review tool with story-card flow, deterministic static radar, and intent-drift detection.",
+  "type": "module",
+  "main": "dist/src/cli.js",
+  "bin": {
+    "intentdiff": "dist/src/cli.js",
+    "idiff": "dist/src/cli.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc && node dist/src/cli.js",
+    "demo": "tsc && node dist/src/cli.js --demo",
+    "test": "tsc && node --test dist/test/*.test.js",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [
+    "ai-code-review",
+    "code-review",
+    "git-diff",
+    "intent-drift",
+    "developer-tools",
+    "static-analysis"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.3"
+  }
+}
